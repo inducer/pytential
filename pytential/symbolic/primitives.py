@@ -1877,62 +1877,37 @@ class ScalarKernelExpression(ExpressionNode):
     qbx_forced_limit: QBXForcedLimit
     kernel_arguments: KernelArgumentMapping
 
-    @property
-    def ambient_dim(self) -> int:
-        return self.kernel.dim
+    @override
+    def __eq__(self, other: object) -> bool:
+        if self is other:
+            return True
 
+        if self.__class__ is not other.__class__:
+            return False
 
-@expr_dataclass()
-class SystemKernelExpression(ExpressionNode):
-    kernel: SystemKernel | None
-    components: obj_array.ObjectArrayND[ScalarKernelExpression]
+        if hash(self) != hash(other):
+            return False
 
-    def __init__(
-            self,
-            kernel: SystemKernel | obj_array.ObjectArrayND[ScalarKernelExpression],
-            *,
-            source: DOFDescriptor,
-            target: DOFDescriptor,
-            qbx_forced_limit: QBXForcedLimit = None,
-            kernel_arguments: KernelArgumentMapping | None = None,
-        ) -> None:
-        from pytools import ndindex
+        return (
+            self.__class__ == other.__class__
+            and self.kernel == other.kernel
+            and self.source == other.source
+            and self.target == other.target
+            and self.qbx_forced_limit == other.qbx_forced_limit
+            and (
+                hashable_kernel_args(self.kernel_arguments)
+                == hashable_kernel_args(other.kernel_arguments))
+            )
 
-        if kernel_arguments is None:
-            kernel_arguments = constantdict({})
-
-        if isinstance(kernel, SystemKernel):
-            knl = kernel
-            components = np.empty(kernel.shape, dtype=object)
-            for i in ndindex(kernel.shape):
-                components[i] = ScalarKernelExpression(
-                    kernel[i],
-                    source=source,
-                    target=target,
-                    qbx_forced_limit=qbx_forced_limit,
-                    kernel_arguments=kernel_arguments)
-        else:
-            components = kernel
-            knl = None
-
-        if not components.size:
-            raise ValueError(f"system kernel cannot be empty: {components.shape}")
-
-        object.__setattr__(self, "kernel", knl)
-        object.__setattr__(self, "components", components)
-
-    # NOTE: this is required so np.einsum works with the object as is. Otherwise,
-    # it would convert it to an object array with shape `(1,)`.
-    def __array__(
-            self, dtype: Any = None, copy: bool | None = None
-    ) -> obj_array.ObjectArrayND[ScalarKernelExpression]:
-        if not (dtype is None or np.dtype(dtype).char == "O"):
-            raise ValueError(f"non-object dtypes are not supported: {dtype}")
-
-        if copy:
-            return np.copy(self.components)
-        else:
-            return self.components
+    @override
+    def __hash__(self) -> int:
+        return hash((
+            self.kernel,
+            self.source,
+            self.target,
+            self.qbx_forced_limit,
+            hashable_kernel_args(self.kernel_arguments)
+            ))
 
 
 @overload
@@ -1946,7 +1921,7 @@ def as_expr_kernel(
 def as_expr_kernel(
        kernel: SystemKernel,
        kernel_arguments: KernelArgumentLike | None = None,
-   ) -> SystemKernelExpression: ...
+   ) -> obj_array.ObjectArrayND[ScalarKernelExpression]: ...
 
 
 def as_expr_kernel(
@@ -1956,33 +1931,36 @@ def as_expr_kernel(
         source: DOFDescriptorLike | None = None,
         target: DOFDescriptorLike | None = None,
         kernel_arguments: KernelArgumentLike | None = None,
-    ) -> ScalarKernelExpression | SystemKernelExpression:
+    ) -> ScalarKernelExpression | obj_array.ObjectArrayND[ScalarKernelExpression]:
     if kernel_arguments is None:
         kernel_arguments = constantdict({})
     else:
         kernel_arguments = constantdict(kernel_arguments)
 
-    if isinstance(kernel, ScalarKernel):
+    source = as_dofdesc(source)
+    target = as_dofdesc(target)
+
+    def _as_expr_scalar_kernel(knl: ScalarKernel) -> ScalarKernelExpression:
         return ScalarKernelExpression(
-            kernel,
-            source=as_dofdesc(source),
-            target=as_dofdesc(target),
+            knl,
+            source=source,
+            target=target,
             qbx_forced_limit=qbx_forced_limit,
             kernel_arguments=kernel_arguments)
+
+    from pytools import ndindex
+
+    if isinstance(kernel. ScalarKernel):
+        return _as_expr_scalar_kernel(kernel)
     elif isinstance(kernel, SystemKernel):
-        return SystemKernelExpression(
-            kernel,
-            source=as_dofdesc(source),
-            target=as_dofdesc(target),
-            qbx_forced_limit=qbx_forced_limit,
-            kernel_arguments=kernel_arguments)
+        components = np.empty(kernel.shape, dtype=object)
+        for i in ndindex(kernel.shape):
+            components[i] = _as_expr_scalar_kernel(kernel[i])
     else:
         raise TypeError(f"unsupported kernel type: {type(kernel)}")
 
 
-def make_int_g(
-        expr: OperandTc,
-    ) -> OperandTc:
+def make_int_g(expr: OperandTc) -> OperandTc:
     from sumpy.kernel import SourceTransformationRemover, TargetTransformationRemover
 
     sxr = SourceTransformationRemover()
@@ -1990,10 +1968,10 @@ def make_int_g(
 
     import pymbolic.primitives as prim
 
-    from pytential.symbolic.mappers import IdentityMapper
+    from pytential.symbolic.mappers import IdentityMapper, flatten
 
     class IntGExpander(IdentityMapper):
-        def map_scalar_kernel_wrapper(
+        def map_scalar_kernel_expression(
                 self, expr: ScalarKernelExpression
             ) -> ArithmeticExpression:
             # NOTE: `map_product` should catch all of these. expressions outside
@@ -2001,6 +1979,10 @@ def make_int_g(
             raise NotImplementedError
 
         def map_product(self, expr: prim.Product) -> ArithmeticExpression:
+            expr = flatten(expr)
+            if not isinstance(expr, prim.Product):
+                return self.rec(expr)
+
             kernel = None
             density: ArithmeticExpression = 1
             for child in expr.children:
