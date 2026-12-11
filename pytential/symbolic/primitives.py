@@ -67,7 +67,7 @@ from pytools.obj_array import (
     ShapeT,
     from_numpy,
 )
-from sumpy.kernel import ScalarKernel
+from sumpy.kernel import ScalarKernel, SystemKernel
 from sumpy.symbolic import SpatialConstant
 
 from pytential.symbolic.dof_desc import (
@@ -1863,6 +1863,171 @@ def laplace(ambient_dim: int, operand: ArithmeticExpression) -> ArithmeticExpres
         nabla
         | d(d.resolve(nabla * d(operand)))
     ).as_scalar()
+
+# }}}
+
+
+# {{{ KernelExpression
+
+@expr_dataclass()
+class ScalarKernelExpression(ExpressionNode):
+    kernel: ScalarKernel
+    source: DOFDescriptor
+    target: DOFDescriptor
+    qbx_forced_limit: QBXForcedLimit
+    kernel_arguments: KernelArgumentMapping
+
+    @property
+    def ambient_dim(self) -> int:
+        return self.kernel.dim
+
+
+@expr_dataclass()
+class SystemKernelExpression(ExpressionNode):
+    kernel: SystemKernel | None
+    components: obj_array.ObjectArrayND[ScalarKernelExpression]
+
+    def __init__(
+            self,
+            kernel: SystemKernel | obj_array.ObjectArrayND[ScalarKernelExpression],
+            *,
+            source: DOFDescriptor,
+            target: DOFDescriptor,
+            qbx_forced_limit: QBXForcedLimit = None,
+            kernel_arguments: KernelArgumentMapping | None = None,
+        ) -> None:
+        from pytools import ndindex
+
+        if kernel_arguments is None:
+            kernel_arguments = constantdict({})
+
+        if isinstance(kernel, SystemKernel):
+            knl = kernel
+            components = np.empty(kernel.shape, dtype=object)
+            for i in ndindex(kernel.shape):
+                components[i] = ScalarKernelExpression(
+                    kernel[i],
+                    source=source,
+                    target=target,
+                    qbx_forced_limit=qbx_forced_limit,
+                    kernel_arguments=kernel_arguments)
+        else:
+            components = kernel
+            knl = None
+
+        if not components.size:
+            raise ValueError(f"system kernel cannot be empty: {components.shape}")
+
+        object.__setattr__(self, "kernel", knl)
+        object.__setattr__(self, "components", components)
+
+    # NOTE: this is required so np.einsum works with the object as is. Otherwise,
+    # it would convert it to an object array with shape `(1,)`.
+    def __array__(
+            self, dtype: Any = None, copy: bool | None = None
+    ) -> obj_array.ObjectArrayND[ScalarKernelExpression]:
+        if not (dtype is None or np.dtype(dtype).char == "O"):
+            raise ValueError(f"non-object dtypes are not supported: {dtype}")
+
+        if copy:
+            return np.copy(self.components)
+        else:
+            return self.components
+
+
+@overload
+def as_expr_kernel(
+        kernel: ScalarKernel,
+        kernel_arguments: KernelArgumentLike | None = None,
+    ) -> ScalarKernelExpression: ...
+
+
+@overload
+def as_expr_kernel(
+       kernel: SystemKernel,
+       kernel_arguments: KernelArgumentLike | None = None,
+   ) -> SystemKernelExpression: ...
+
+
+def as_expr_kernel(
+        kernel: ScalarKernel | SystemKernel,
+        *,
+        qbx_forced_limit: QBXForcedLimit = None,
+        source: DOFDescriptorLike | None = None,
+        target: DOFDescriptorLike | None = None,
+        kernel_arguments: KernelArgumentLike | None = None,
+    ) -> ScalarKernelExpression | SystemKernelExpression:
+    if kernel_arguments is None:
+        kernel_arguments = constantdict({})
+    else:
+        kernel_arguments = constantdict(kernel_arguments)
+
+    if isinstance(kernel, ScalarKernel):
+        return ScalarKernelExpression(
+            kernel,
+            source=as_dofdesc(source),
+            target=as_dofdesc(target),
+            qbx_forced_limit=qbx_forced_limit,
+            kernel_arguments=kernel_arguments)
+    elif isinstance(kernel, SystemKernel):
+        return SystemKernelExpression(
+            kernel,
+            source=as_dofdesc(source),
+            target=as_dofdesc(target),
+            qbx_forced_limit=qbx_forced_limit,
+            kernel_arguments=kernel_arguments)
+    else:
+        raise TypeError(f"unsupported kernel type: {type(kernel)}")
+
+
+def make_int_g(
+        expr: OperandTc,
+    ) -> OperandTc:
+    from sumpy.kernel import SourceTransformationRemover, TargetTransformationRemover
+
+    sxr = SourceTransformationRemover()
+    txr = TargetTransformationRemover()
+
+    import pymbolic.primitives as prim
+
+    from pytential.symbolic.mappers import IdentityMapper
+
+    class IntGExpander(IdentityMapper):
+        def map_scalar_kernel_wrapper(
+                self, expr: ScalarKernelExpression
+            ) -> ArithmeticExpression:
+            # NOTE: `map_product` should catch all of these. expressions outside
+            # of a product of the form `K * sigma` are not allowed
+            raise NotImplementedError
+
+        def map_product(self, expr: prim.Product) -> ArithmeticExpression:
+            kernel = None
+            density: ArithmeticExpression = 1
+            for child in expr.children:
+                if isinstance(child, ScalarKernelExpression):
+                    if kernel is not None:
+                        raise ValueError(f"cannot nest kernels: {expr}")
+
+                    kernel = child
+                else:
+                    density *= self.rec(child)
+
+            if kernel is None:
+                return density
+
+            target_kernel = sxr(kernel.kernel)
+            source_kernels = (txr(kernel.kernel),)
+            return IntG(
+                target_kernel=target_kernel,
+                source_kernels=source_kernels,
+                densities=(density,),
+                qbx_forced_limit=kernel.qbx_forced_limit,
+                source=kernel.source,
+                target=kernel.target,
+                kernel_arguments=kernel.kernel_arguments,
+            )
+
+    return IntGExpander()(expr)
 
 # }}}
 
