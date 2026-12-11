@@ -2096,6 +2096,7 @@ class IntG(ExpressionNode):
             and self.target_kernel == other.target_kernel
             and self.source_kernels == other.source_kernels
             and self.densities == other.densities
+            and self.qbx_forced_limit == other.qbx_forced_limit
             and self.source == other.source
             and self.target == other.target
             and (
@@ -2110,7 +2111,8 @@ class IntG(ExpressionNode):
             self.source_kernels,
             self.densities,
             self.qbx_forced_limit,
-            self.source, self.target,
+            self.source,
+            self.target,
             hashable_kernel_args(self.kernel_arguments)
             ))
 
