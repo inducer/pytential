@@ -50,7 +50,7 @@ from pymbolic.geometric_algebra.primitives import (
     Nabla,
     NablaComponent,
 )
-from pymbolic.primitives import (  # ruff:ignore[camelcase-imported-as-lowercase]
+from pymbolic.primitives import (  # ruff:ignore[camel-case-imported-as-lowercase]
     Variable as var,
     cse_scope as cse_scope_base,
     expr_dataclass,
@@ -67,7 +67,7 @@ from pytools.obj_array import (
     ShapeT,
     from_numpy,
 )
-from sumpy.kernel import ScalarKernel
+from sumpy.kernel import ScalarKernel, SystemKernel
 from sumpy.symbolic import SpatialConstant
 
 from pytential.symbolic.dof_desc import (
@@ -486,7 +486,7 @@ KernelArgumentLike = (
     | tuple[tuple[str, Operand], ...])
 
 
-class cse_scope(cse_scope_base):  # ruff:ignore[invalid-class-name]
+class cse_scope(cse_scope_base):  # ruff:ignore[non-camel-case-class-name]
     DISCRETIZATION: ClassVar[str] = "pytential_discretization"
 
 
@@ -1867,6 +1867,153 @@ def laplace(ambient_dim: int, operand: ArithmeticExpression) -> ArithmeticExpres
 # }}}
 
 
+# {{{ KernelExpression
+
+@expr_dataclass()
+class ScalarKernelExpression(ExpressionNode):
+    kernel: ScalarKernel
+    source: DOFDescriptor
+    target: DOFDescriptor
+    qbx_forced_limit: QBXForcedLimit
+    kernel_arguments: KernelArgumentMapping
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        if self is other:
+            return True
+
+        if self.__class__ is not other.__class__:
+            return False
+
+        if hash(self) != hash(other):
+            return False
+
+        return (
+            self.__class__ == other.__class__
+            and self.kernel == other.kernel
+            and self.source == other.source
+            and self.target == other.target
+            and self.qbx_forced_limit == other.qbx_forced_limit
+            and (
+                hashable_kernel_args(self.kernel_arguments)
+                == hashable_kernel_args(other.kernel_arguments))
+            )
+
+    @override
+    def __hash__(self) -> int:
+        return hash((
+            self.kernel,
+            self.source,
+            self.target,
+            self.qbx_forced_limit,
+            hashable_kernel_args(self.kernel_arguments)
+            ))
+
+
+@overload
+def as_expr_kernel(
+        kernel: ScalarKernel,
+        kernel_arguments: KernelArgumentLike | None = None,
+    ) -> ScalarKernelExpression: ...
+
+
+@overload
+def as_expr_kernel(
+       kernel: SystemKernel,
+       kernel_arguments: KernelArgumentLike | None = None,
+   ) -> obj_array.ObjectArrayND[ScalarKernelExpression]: ...
+
+
+def as_expr_kernel(
+        kernel: ScalarKernel | SystemKernel,
+        *,
+        qbx_forced_limit: QBXForcedLimit = None,
+        source: DOFDescriptorLike | None = None,
+        target: DOFDescriptorLike | None = None,
+        kernel_arguments: KernelArgumentLike | None = None,
+    ) -> ScalarKernelExpression | obj_array.ObjectArrayND[ScalarKernelExpression]:
+    if kernel_arguments is None:
+        kernel_arguments = constantdict({})
+    else:
+        kernel_arguments = constantdict(kernel_arguments)
+
+    source = as_dofdesc(source)
+    target = as_dofdesc(target)
+
+    def _as_expr_scalar_kernel(knl: ScalarKernel) -> ScalarKernelExpression:
+        return ScalarKernelExpression(
+            knl,
+            source=source,
+            target=target,
+            qbx_forced_limit=qbx_forced_limit,
+            kernel_arguments=kernel_arguments)
+
+    from pytools import ndindex
+
+    if isinstance(kernel. ScalarKernel):
+        return _as_expr_scalar_kernel(kernel)
+    elif isinstance(kernel, SystemKernel):
+        components = np.empty(kernel.shape, dtype=object)
+        for i in ndindex(kernel.shape):
+            components[i] = _as_expr_scalar_kernel(kernel[i])
+    else:
+        raise TypeError(f"unsupported kernel type: {type(kernel)}")
+
+
+def make_int_g(expr: OperandTc) -> OperandTc:
+    from sumpy.kernel import SourceTransformationRemover, TargetTransformationRemover
+
+    sxr = SourceTransformationRemover()
+    txr = TargetTransformationRemover()
+
+    import pymbolic.primitives as prim
+
+    from pytential.symbolic.mappers import IdentityMapper, flatten
+
+    class IntGExpander(IdentityMapper):
+        def map_scalar_kernel_expression(
+                self, expr: ScalarKernelExpression
+            ) -> ArithmeticExpression:
+            # NOTE: `map_product` should catch all of these. expressions outside
+            # of a product of the form `K * sigma` are not allowed
+            raise NotImplementedError
+
+        def map_product(self, expr: prim.Product) -> ArithmeticExpression:
+            expr = flatten(expr)
+            if not isinstance(expr, prim.Product):
+                return self.rec(expr)
+
+            kernel = None
+            density: ArithmeticExpression = 1
+            for child in expr.children:
+                if isinstance(child, ScalarKernelExpression):
+                    if kernel is not None:
+                        raise ValueError(f"cannot nest kernels: {expr}")
+
+                    kernel = child
+                else:
+                    density *= self.rec(child)
+
+            if kernel is None:
+                return density
+
+            target_kernel = sxr(kernel.kernel)
+            source_kernels = (txr(kernel.kernel),)
+            return IntG(
+                target_kernel=target_kernel,
+                source_kernels=source_kernels,
+                densities=(density,),
+                qbx_forced_limit=kernel.qbx_forced_limit,
+                source=kernel.source,
+                target=kernel.target,
+                kernel_arguments=kernel.kernel_arguments,
+            )
+
+    return IntGExpander()(expr)
+
+# }}}
+
+
 # {{{ potentials
 
 def hashable_kernel_args(
@@ -2211,7 +2358,7 @@ def int_g_dsource(
     return (dsource*nabla).map(add_dir_vector_to_kernel_arguments)
 
 
-class _unspecified:  # ruff:ignore[invalid-class-name]
+class _unspecified:  # ruff:ignore[non-camel-case-class-name]
     pass
 
 
