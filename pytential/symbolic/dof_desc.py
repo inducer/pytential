@@ -53,41 +53,41 @@ __doc__ = """
 
 # {{{ discretizations
 
-class _UNNAMED_SOURCE:                   # ruff:ignore[invalid-class-name]
+class _UNNAMED_SOURCE:                   # ruff:ignore[non-camel-case-class-name]
     """Symbolic identifier for an unnamed source. This is for internal
     use only."""
 
 
-class _UNNAMED_TARGET:                   # ruff:ignore[invalid-class-name]
+class _UNNAMED_TARGET:                   # ruff:ignore[non-camel-case-class-name]
     """Symbolic identifier for an unnamed target. This is for internal
     use only."""
 
 
-class DEFAULT_SOURCE:                   # ruff:ignore[invalid-class-name]
+class DEFAULT_SOURCE:                   # ruff:ignore[non-camel-case-class-name]
     """Symbolic identifier for the default source. Geometries with
     this value get replaced with the default source given to
     :func:`pytential.bind`."""
 
 
-class DEFAULT_TARGET:                   # ruff:ignore[invalid-class-name]
+class DEFAULT_TARGET:                   # ruff:ignore[non-camel-case-class-name]
     """Symbolic identifier for the default target. Geometries with
     this value get replaced with the default target given to
     :func:`pytential.bind`."""
 
 
-class QBX_SOURCE_STAGE1:                # ruff:ignore[invalid-class-name]
+class QBX_SOURCE_STAGE1:                # ruff:ignore[non-camel-case-class-name]
     """Symbolic identifier for the Stage 1 discretization of a
     :class:`pytential.qbx.QBXLayerPotentialSource`.
     """
 
 
-class QBX_SOURCE_STAGE2:                # ruff:ignore[invalid-class-name]
+class QBX_SOURCE_STAGE2:                # ruff:ignore[non-camel-case-class-name]
     """Symbolic identifier for the Stage 2 discretization of a
     :class:`pytential.qbx.QBXLayerPotentialSource`.
     """
 
 
-class QBX_SOURCE_QUAD_STAGE2:           # ruff:ignore[invalid-class-name]
+class QBX_SOURCE_QUAD_STAGE2:           # ruff:ignore[non-camel-case-class-name]
     """Symbolic identifier for the upsampled Stage 2 discretization of a
     :class:`pytential.qbx.QBXLayerPotentialSource`.
     """
@@ -98,15 +98,15 @@ class QBX_SOURCE_QUAD_STAGE2:           # ruff:ignore[invalid-class-name]
 
 # {{{ granularity
 
-class GRANULARITY_NODE:                 # ruff:ignore[invalid-class-name]
+class GRANULARITY_NODE:                 # ruff:ignore[non-camel-case-class-name]
     """DOFs are per node."""
 
 
-class GRANULARITY_CENTER:               # ruff:ignore[invalid-class-name]
+class GRANULARITY_CENTER:               # ruff:ignore[non-camel-case-class-name]
     """DOFs interleaved per expansion center (two per node, one on each side)."""
 
 
-class GRANULARITY_ELEMENT:              # ruff:ignore[invalid-class-name]
+class GRANULARITY_ELEMENT:              # ruff:ignore[non-camel-case-class-name]
     """DOFs per discretization element."""
 
 
