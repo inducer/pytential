@@ -91,15 +91,15 @@ extend-select = [
 ]
 extend-ignore = [
     "complex-structure",
-    "f-string",
-    "invalid-argument-name",
-    "invalid-function-name",
     "missing-whitespace-around-arithmetic-operator",
     "module-import-not-at-top-of-file",
     "non-empty-init-module",
+    "non-lowercase-function-name",
+    "non-lowercase-parameter-name",
     "non-lowercase-variable-in-function",
     "printf-string-formatting",
-    "pytest-parameter-with-default-argument",
+    "pytest-parameter-with-default-value",
+    "str-format",
 ]
 exclude = [
     "experiments/*.py",
@@ -108,9 +108,9 @@ exclude = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"doc/*.py" = ["missing-required-import", "exec-builtin"]
+"doc/*.py" = ["missing-required-import", "exec"]
 "examples/*.py" = ["missing-required-import"]
-"test/test_*.py" = ["exec-builtin"]
+"test/test_*.py" = ["exec"]
 
 [tool.ruff.lint.flake8-quotes]
 docstring-quotes = "double"

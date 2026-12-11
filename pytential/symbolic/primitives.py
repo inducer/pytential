@@ -50,7 +50,7 @@ from pymbolic.geometric_algebra.primitives import (
     Nabla,
     NablaComponent,
 )
-from pymbolic.primitives import (  # ruff:ignore[camelcase-imported-as-lowercase]
+from pymbolic.primitives import (  # ruff:ignore[camel-case-imported-as-lowercase]
     Variable as var,
     cse_scope as cse_scope_base,
     expr_dataclass,
@@ -486,7 +486,7 @@ KernelArgumentLike = (
     | tuple[tuple[str, Operand], ...])
 
 
-class cse_scope(cse_scope_base):  # ruff:ignore[invalid-class-name]
+class cse_scope(cse_scope_base):  # ruff:ignore[non-camel-case-class-name]
     DISCRETIZATION: ClassVar[str] = "pytential_discretization"
 
 
@@ -2211,7 +2211,7 @@ def int_g_dsource(
     return (dsource*nabla).map(add_dir_vector_to_kernel_arguments)
 
 
-class _unspecified:  # ruff:ignore[invalid-class-name]
+class _unspecified:  # ruff:ignore[non-camel-case-class-name]
     pass
 
 

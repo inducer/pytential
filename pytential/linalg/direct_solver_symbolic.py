@@ -53,11 +53,11 @@ __doc__ = """
 
 # {{{ utils
 
-class PROXY_SKELETONIZATION_SOURCE:             # ruff:ignore[invalid-class-name]
+class PROXY_SKELETONIZATION_SOURCE:             # ruff:ignore[non-camel-case-class-name]
     pass
 
 
-class PROXY_SKELETONIZATION_TARGET:             # ruff:ignore[invalid-class-name]
+class PROXY_SKELETONIZATION_TARGET:             # ruff:ignore[non-camel-case-class-name]
     pass
 
 
